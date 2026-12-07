@@ -1,0 +1,87 @@
+# Autonomous Driving Scenario Mining and Review
+
+This CPU-only portfolio project uses PySpark and Spark SQL to turn nuScenes metadata into traceable scenario candidates and a human review queue.
+
+## Data and rules
+
+Use the [nuScenes download portal](https://www.nuscenes.org/download) to register, sign in, review the dataset terms, and download the v1.0 mini archive. Keep the archive and extracted data local. See the [official schema](https://github.com/nutonomy/nuscenes-devkit/blob/master/docs/schema_nuscenes.md) and [mini tutorial](https://www.nuscenes.org/tutorials/nuscenes_tutorial.html).
+
+Spark exposes five JSON tables as SQL views. The join follows scene → sample → sample_annotation → instance → category. Each sample is an annotated keyframe. Each annotation describes one object instance in that keyframe. The annotation tokens in the output point back to the source rows.
+
+- `pedestrian_and_car_v1` requires a pedestrian category and `vehicle.car` in the same keyframe. The rule measures co-occurrence across the annotated sample. It says nothing about proximity or interaction.
+- `low_visibility_pedestrian_v1` requires a pedestrian annotation in visibility bin `1` (0–40% visibility across the camera images). Missing visibility is excluded.
+
+## Reproduce on Windows
+
+Install Python 3.13 and [JDK 17](https://learn.microsoft.com/en-us/java/openjdk/download-major-urls). In PowerShell, set `JAVA_HOME` to the JDK directory containing `bin/java.exe` and open this project folder.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe fixture.py data\fixture
+.\.venv\Scripts\python.exe mine.py --metadata data\fixture --source synthetic --out runs\demo
+```
+
+If the Windows wheel build fails while copying a deeply nested file, use a shorter project path and a short, writable directory for the PowerShell session's `TEMP` and `TMP`. If the Spark launcher cannot create its temporary output file, point both variables at a writable project directory before starting Python.
+
+For official data, put the archive in `data` and run the next commands. Point `--metadata` at the folder directly containing `scene.json`, `sample.json`, `sample_annotation.json`, `instance.json`, and `category.json`.
+
+```powershell
+tar -xf data\v1.0-mini.tgz -C data
+.\.venv\Scripts\python.exe mine.py --metadata data\v1.0-mini --source nuscenes-mini --out runs\mini
+```
+
+For the full annotated split, download Trainval Metadata (`v1.0-trainval_meta.tgz`) from the same portal.
+
+```powershell
+tar -xf data\v1.0-trainval_meta.tgz -C data
+$env:PYSPARK_SUBMIT_ARGS = '--driver-memory 4g pyspark-shell'
+.\.venv\Scripts\python.exe mine.py --metadata data\v1.0-trainval --source nuscenes-trainval --out runs\trainval
+```
+
+The Windows CPU run on Trainval processed 850 scenes, 34,149 keyframes, and 1,166,187 source annotations. The co-occurrence rule matched 777 scenes and 27,108 keyframes. The low-visibility rule matched 712 scenes and 17,533 keyframes. These are rule hit counts. An initial camera spot-check covered 24 sampled keyframes, with six confirmed co-occurrences and 18 cases marked uncertain.
+
+## Pedestrian–car distance experiment
+
+Run this experiment on the same full Trainval split. Spark joins pedestrians and passenger cars within each keyframe, calculates the Euclidean distance between their official 3D box centers in the global XY plane, and keeps the nearest pair per keyframe. Equal distances are resolved by annotation token. The candidate thresholds are strictly below 5, 10, or 15 meters. A missing coordinate excludes a pair from the experiment. Distance measures proximity. Interaction and collision risk require additional evidence.
+
+```powershell
+$env:PYSPARK_SUBMIT_ARGS = '--driver-memory 4g pyspark-shell'
+.\.venv\Scripts\python.exe mine_distance.py --metadata data\v1.0-trainval --out runs\distance-v2
+.\.venv\Scripts\python.exe distance_review.py --pairs runs\distance-v2\pairs.csv --out runs\distance-v2\review.csv
+.\.venv\Scripts\python.exe feedback.py runs\distance-v2\review-edited.csv runs\distance-v2\feedback.csv
+```
+
+`pairs.csv` contains one nearest pair per eligible keyframe and the three threshold decisions. `scene_comparison.csv` and `stats.csv` report keyframe and scene coverage. The review command selects separate groups of keyframes retained or removed by the 10-meter threshold. Within each group it takes at most one keyframe per scene and uses a deterministic hash order. Pass `--image-review` with an earlier camera review CSV to include a separate quota of frames with all six local views. Prior frame notes are context. The distance pairs start pending and need object-level review.
+
+| Rule | Matched scenes | Matched keyframes |
+| --- | ---: | ---: |
+| Co-occurrence baseline | 777 | 27,108 |
+| Distance < 5 m | 539 | 9,334 |
+| Distance < 10 m | 702 | 18,099 |
+| Distance < 15 m | 734 | 22,073 |
+
+The distance run recovered the exact same set of 27,108 baseline keyframe IDs before applying a threshold. The 10 m rule filtered out 9,009 baseline keyframes and 75 baseline scenes. It is an exploratory threshold. The comparison queue has 23 entries, including 11 with existing six-camera images. In that queue, the sampled keyframes from `scene-0556` and `scene-0853` give a useful contrast: their nearest pairs measure 3.02 m and 17.66 m. Both keyframes previously had visually confirmed co-occurrence. Object-level alignment and assessment of the threshold's usefulness remain pending.
+
+Choose a fresh output directory for each run. The source flag records the operator's input designation in `run.json`.
+
+The synthetic fixture has two scenes, four keyframes, and five annotations. Both rules should match `s1/k1` only. In `s2` a car and pedestrian appear in different keyframes, and the pedestrian has visibility bin `4`. The second keyframe in `s1` has a pedestrian with missing visibility. These cases exercise same-frame joins, scene aggregation, and the visibility filter.
+
+## Outputs and review
+
+| File | Meaning |
+| --- | --- |
+| evidence.csv | Rule and keyframe with the contributing source annotation tokens |
+| scene_hits.csv | Derived candidate labels, one row per rule and matching scene |
+| stats.csv | Run denominators and rule hit counts |
+| review.csv | Earliest evidence keyframe for each matching rule and scene, initially pending |
+
+For each selected row, open the source scene and keyframe. Inspect the annotations and, where available, the synchronized camera images. Record the reviewed rule, whether the evidence supports it, and a short reason. Preserve source tokens and record the reviewer. The queue takes the first hit per scene for practical inspection. To estimate precision from a broader evaluation, define and document a sampling design. Recall requires reviewing rule misses too.
+
+Copy the review file before editing. Leave unreviewed rows as `pending`. Use `confirmed`, `rejected`, or `uncertain` for reviewed rows. Provide a reviewer and notes for each decision. Export decisions as an action queue:
+
+```powershell
+.\.venv\Scripts\python.exe feedback.py runs\mini\review-edited.csv runs\mini\feedback.csv
+```
+
+Group rejected cases by reason before changing a rule and retain the original candidates for comparison. Document any revised threshold in a new rule version. Report source counts, candidate hit counts, review decisions, and evaluation metrics separately. Synthetic outputs exercise the pipeline.
