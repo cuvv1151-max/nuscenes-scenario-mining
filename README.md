@@ -61,7 +61,15 @@ $env:PYSPARK_SUBMIT_ARGS = '--driver-memory 4g pyspark-shell'
 | Distance < 10 m | 702 | 18,099 |
 | Distance < 15 m | 734 | 22,073 |
 
-The distance run recovered the exact same set of 27,108 baseline keyframe IDs before applying a threshold. The 10 m rule filtered out 9,009 baseline keyframes and 75 baseline scenes. It is an exploratory threshold. The comparison queue has 23 entries, including 11 with existing six-camera images. In that queue, the sampled keyframes from `scene-0556` and `scene-0853` give a useful contrast: their nearest pairs measure 3.02 m and 17.66 m. Both keyframes previously had visually confirmed co-occurrence. Object-level alignment and assessment of the threshold's usefulness remain pending.
+The distance run recovered the exact same set of 27,108 baseline keyframe IDs before applying a threshold. The 10 m rule filtered out 9,009 baseline keyframes and 75 baseline scenes. It is an exploratory threshold. The comparison queue has 23 entries, including 11 with existing six-camera images.
+
+Two objects in each example were checked by projecting their annotated centers into the original camera images. In `scene-0556`, the rear-left view shows the matched pedestrian on the sidewalk beside a white car. The pair distance is 3.02 m and the threshold retains it. In `scene-0853`, the matched pedestrian is by the sidewalk and the matched car is farther down the road. Their distance is 17.66 m and the threshold filters this keyframe. These examples illustrate the threshold decisions. Interaction labels and population-level accuracy would require additional review.
+
+```powershell
+python project_centers.py --metadata data\v1.0-trainval --review runs\distance-v2\review.csv --scene scene-0556 scene-0853 --out runs\distance-v2\case_projection.csv
+```
+
+The projection uses the pose at each camera sample and the calibrated camera intrinsics and extrinsics. The CSV records projected box centers in pixels for centers in front of the camera and inside the image. Pixel coordinates help locate objects for visual review. A projected center can still be occluded.
 
 Choose a fresh output directory for each run. The source flag records the operator's input designation in `run.json`.
 
