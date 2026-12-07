@@ -105,6 +105,15 @@ python blind_review.py freeze --queue runs\distance-v2\review.csv --out runs\dis
 python blind_review.py summarize --key runs\distance-v2\blind-v1\answer_key.csv --decisions runs\distance-v2\blind-v1\blind_review.csv --out runs\distance-v2\blind-v1\summary.csv
 ```
 
+Pilot outcome from one reviewer using six camera views of a single keyframe per case:
+
+| 10 m rule | Worth retaining | Not needed |
+| --- | ---: | ---: |
+| Retained | 4 | 1 |
+| Removed | 0 | 4 |
+
+The one retained frame marked not needed was `scene-0271` (9.73 m). A decision was recorded for every frame. Individual reasons were not supplied. This small sample was selected from frames with available local images. The counts describe the pilot and do not estimate Trainval-wide precision or recall.
+
 Choose a fresh output directory for each run. The source flag records the operator's input designation in `run.json`.
 
 The synthetic fixture has two scenes, four keyframes, and five annotations. Both rules should match `s1/k1` only. In `s2` a car and pedestrian appear in different keyframes, and the pedestrian has visibility bin `4`. The second keyframe in `s1` has a pedestrian with missing visibility. These cases exercise same-frame joins, scene aggregation, and the visibility filter.
