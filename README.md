@@ -112,7 +112,7 @@ Pilot outcome from one reviewer using six camera views of a single keyframe per 
 | Retained | 4 | 1 |
 | Removed | 0 | 4 |
 
-The one retained frame marked not needed was `scene-0271` (9.73 m). A decision was recorded for every frame. Individual reasons were not supplied. This small sample was selected from frames with available local images. The counts describe the pilot and do not estimate Trainval-wide precision or recall.
+The one retained frame marked not needed was R02, `scene-0271` (9.73 m). The reviewer reported that the pedestrian was on the sidewalk to the car's right and the car was in the vehicle lane. In the reviewer's judgment, their paths did not intersect. This case motivates checking shared travel space in addition to distance. Other cases have decisions without individual reasons. The pilot covers a small sample selected from frames with local images. The counts describe that sample.
 
 Choose a fresh output directory for each run. The source flag records the operator's input designation in `run.json`.
 
