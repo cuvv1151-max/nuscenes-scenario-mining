@@ -93,6 +93,25 @@ The lookup reports walkway, crossing, drivable area, lane and lane-connector mem
 
 The v1.3 run checked 21 object positions and recorded one missing annotation. Both pedestrians stayed on the walkway at all checked keyframes and both cars were in the drivable area. At the anchor frame the pedestrian's shortest planar distance to a mapped crossing polygon was 189.49 m in R02 and 7.62 m in R04. Crossing proximity is a candidate review feature. It neither establishes route conflict nor provides evidence for selecting a threshold from these two development examples alone.
 
+### Crossing-distance population experiment
+
+The map query covered all 18,099 keyframes retained by the 10 m pair-distance rule. All had a measured distance from the paired pedestrian's box center to a mapped crossing polygon.
+
+| Crossing-distance condition | Scenes | Keyframes |
+| --- | ---: | ---: |
+| V2 population | 702 | 18,099 |
+| At most 5 m from a crossing | 320 | 3,605 |
+| At most 10 m from a crossing | 389 | 5,359 |
+| At most 20 m from a crossing | 466 | 8,695 |
+
+```powershell
+python map_experiment.py prepare --pairs runs\distance-v2\pairs.csv --out runs\distance-v2\map-anchors.csv
+python map_context.py --metadata data\v1.0-trainval --dataroot data --pairs runs\distance-v2\pairs.csv --trace runs\distance-v2\map-anchors.csv --out runs\distance-v2\map_population.csv
+python map_experiment.py summarize --context runs\distance-v2\map_population.csv --exclude runs\trainval\review_trainval_all_parts.csv runs\distance-v2\review.csv --out runs\map-experiment
+```
+
+The review design crosses two attributes: at most 10 m versus farther from a mapped crossing, and inside versus outside a mapped drivable polygon. Each group contributes three distinct scenes. Earlier review scenes are excluded in the reported run. The sample deliberately includes pedestrians on drivable surfaces away from marked crossings to challenge a proximity-only filter.
+
 [RefAV](https://github.com/CainanD/RefAV) inspired frame and object level evidence. [K-Risk](https://github.com/benmagnifico/K-Risk) inspired linking structured events to their verification records. [DriveBench](https://github.com/worldbench/DriveBench) inspired evaluating alternatives on the same inputs and reporting results by condition. This implementation uses nuScenes and independently written Python and SQL.
 
 Build a local SQLite catalog from the baseline, distance run, and review artifacts. When building the original comparison queue, pass the earlier camera review manifest via `--image-review` to reproduce the quota for frames with local images. The optional recorded reviews refer to the original 23-entry comparison queue. If you generated a different queue, omit `--alignment` until you have review records for that queue. Choose a fresh output path for each build.
