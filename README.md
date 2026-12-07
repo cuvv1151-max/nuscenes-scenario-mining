@@ -71,6 +71,29 @@ python project_centers.py --metadata data\v1.0-trainval --review runs\distance-v
 
 The projection uses the pose at each camera sample and the calibrated camera intrinsics and extrinsics. The CSV records projected box centers in pixels for centers in front of the camera and inside the image. Pixel coordinates help locate objects for visual review. A projected center can still be occluded.
 
+## Label lineage and review
+
+[RefAV](https://github.com/CainanD/RefAV) inspired frame and object level evidence. [K-Risk](https://github.com/benmagnifico/K-Risk) inspired linking structured events to their verification records. [DriveBench](https://github.com/worldbench/DriveBench) inspired evaluating alternatives on the same inputs and reporting results by condition. This implementation uses nuScenes and independently written Python and SQL.
+
+Build a local SQLite catalog from the baseline, distance run, and review artifacts. When building the original comparison queue, pass the earlier camera review manifest via `--image-review` to reproduce the quota for frames with local images. The optional recorded reviews refer to the original 23-entry comparison queue. If you generated a different queue, omit `--alignment` until you have review records for that queue. Choose a fresh output path for each build.
+
+```powershell
+python label_catalog.py --baseline runs\trainval\evidence.csv --pairs runs\distance-v2\pairs.csv --review runs\distance-v2\review.csv --projection runs\distance-v2\case_projection.csv --alignment reviewed_cases.csv --out runs\distance-v2\labels.sqlite
+```
+
+```sql
+SELECT * FROM version_summary;
+
+SELECT scene_name, sample_token, pedestrian_token, car_token,
+       version, threshold_m, distance_m, matched, stratum, alignment_status
+FROM frame_lineage
+WHERE scene_name IN ('scene-0556', 'scene-0853')
+  AND alignment_status = 'confirmed'
+ORDER BY scene_name, version;
+```
+
+The catalog records a SHA-256 checksum for each input artifact and associates every decision with a version and source annotation tokens. Its population is the 27,108 baseline co-occurrence keyframes. It stores 108,432 decisions across four versions and 23 comparison review entries. Two entries have confirmed object alignment in the camera images. The other 21 lack an object-level review outcome. A confirmed alignment supports the identity of the pair. Rule usefulness, interaction labels, and model accuracy require separate validation.
+
 Choose a fresh output directory for each run. The source flag records the operator's input designation in `run.json`.
 
 The synthetic fixture has two scenes, four keyframes, and five annotations. Both rules should match `s1/k1` only. In `s2` a car and pedestrian appear in different keyframes, and the pedestrian has visibility bin `4`. The second keyframe in `s1` has a pedestrian with missing visibility. These cases exercise same-frame joins, scene aggregation, and the visibility filter.
