@@ -94,6 +94,17 @@ ORDER BY scene_name, version;
 
 The catalog records a SHA-256 checksum for each input artifact and associates every decision with a version and source annotation tokens. Its population is the 27,108 baseline co-occurrence keyframes. It stores 108,432 decisions across four versions and 23 comparison review entries. Two entries have confirmed object alignment in the camera images. The other 21 lack an object-level review outcome. A confirmed alignment supports the identity of the pair. Rule usefulness, interaction labels, and model accuracy require separate validation.
 
+### Blinded review pilot
+
+Freeze a deterministic sample from the comparison queue, restricted to cases with six local camera views and excluding the two demonstration scenes. The first pilot contains nine frames. Prior frame-level visual notes may exist, so use a reviewer who has not seen the threshold decisions. Give the reviewer only anonymous case IDs and images. Keep the answer key and scene notes private until review is locked.
+
+Use `worth_retaining` for apparent shared travel space or a plausible crossing path, `not_needed` for clearly unrelated or separated traffic, and `uncertain` when a single frame, occlusion, or ambiguous targets prevent assessment. Record an explicit reason. This pilot evaluates frame-level relevance to a review queue. Report counts by threshold group and retain uncertainty as a distinct outcome.
+
+```powershell
+python blind_review.py freeze --queue runs\distance-v2\review.csv --out runs\distance-v2\blind-v1
+python blind_review.py summarize --key runs\distance-v2\blind-v1\answer_key.csv --decisions runs\distance-v2\blind-v1\blind_review.csv --out runs\distance-v2\blind-v1\summary.csv
+```
+
 Choose a fresh output directory for each run. The source flag records the operator's input designation in `run.json`.
 
 The synthetic fixture has two scenes, four keyframes, and five annotations. Both rules should match `s1/k1` only. In `s2` a car and pedestrian appear in different keyframes, and the pedestrian has visibility bin `4`. The second keyframe in `s1` has a pedestrian with missing visibility. These cases exercise same-frame joins, scene aggregation, and the visibility filter.
