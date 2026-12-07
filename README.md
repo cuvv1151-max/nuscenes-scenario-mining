@@ -71,6 +71,16 @@ python project_centers.py --metadata data\v1.0-trainval --review runs\distance-v
 
 The projection uses the pose at each camera sample and the calibrated camera intrinsics and extrinsics. The CSV records projected box centers in pixels for centers in front of the camera and inside the image. Pixel coordinates help locate objects for visual review. A projected center can still be occluded.
 
+### Development cases for a temporal rule
+
+Track each anchor pair by its nuScenes instance tokens over a ±2.1 s window. The trace reports offsets from the anchor in global XY and leaves the pair distance blank when either annotation is absent. This retrospective trace uses future frames for review.
+
+```powershell
+python trace_pair.py --metadata data\v1.0-trainval --pairs runs\distance-v2\pairs.csv --sample 73605b2d71b347e996af63f7e7e55fa9 e6fcfc5cd0254eee901c1bbc0a30a6ba --out runs\distance-v2\case_trajectories.csv
+```
+
+R02 started at 9.73 m and stayed between 9.71 and 9.96 m for the available paired frames over the next 1.90 s. R04 started at 9.42 m and reached 13.51 m after 0.50 s and 30.80 m after 2.05 s. R04 starts at the beginning of its scene. A rule that requires the pair to stay within 10 m for consecutive keyframes would favor R02 over R04 in these examples. These two development cases do not establish a motion or shared-road-space rule. The V2 thresholds remain the experiment baseline.
+
 ## Label lineage and review
 
 [RefAV](https://github.com/CainanD/RefAV) inspired frame and object level evidence. [K-Risk](https://github.com/benmagnifico/K-Risk) inspired linking structured events to their verification records. [DriveBench](https://github.com/worldbench/DriveBench) inspired evaluating alternatives on the same inputs and reporting results by condition. This implementation uses nuScenes and independently written Python and SQL.
