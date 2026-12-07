@@ -83,6 +83,14 @@ R02 started at 9.73 m and stayed between 9.71 and 9.96 m for the available paire
 
 ## Label lineage and review
 
+For the next rule experiment, extract the official nuScenes Map Expansion v1.3 to the dataset's `maps` directory and install the nuScenes devkit in the project environment. Run the point lookup on the temporal trace:
+
+```powershell
+python map_context.py --metadata data\v1.0-trainval --dataroot data --pairs runs\distance-v2\pairs.csv --trace runs\distance-v2\case_trajectories.csv --out runs\distance-v2\case_map_context.csv
+```
+
+The lookup reports walkway, crossing, drivable area, lane and lane-connector membership at each object center. Missing annotation and missing map are explicit outcomes. The two development scenes require `singapore-onenorth.json` and `singapore-queenstown.json` under `maps/expansion`. Map membership is evidence for reviewing travel space. A point on a crossing does not establish route conflict by itself.
+
 [RefAV](https://github.com/CainanD/RefAV) inspired frame and object level evidence. [K-Risk](https://github.com/benmagnifico/K-Risk) inspired linking structured events to their verification records. [DriveBench](https://github.com/worldbench/DriveBench) inspired evaluating alternatives on the same inputs and reporting results by condition. This implementation uses nuScenes and independently written Python and SQL.
 
 Build a local SQLite catalog from the baseline, distance run, and review artifacts. When building the original comparison queue, pass the earlier camera review manifest via `--image-review` to reproduce the quota for frames with local images. The optional recorded reviews refer to the original 23-entry comparison queue. If you generated a different queue, omit `--alignment` until you have review records for that queue. Choose a fresh output path for each build.
