@@ -83,13 +83,15 @@ R02 started at 9.73 m and stayed between 9.71 and 9.96 m for the available paire
 
 ## Label lineage and review
 
-For the next rule experiment, extract the official nuScenes Map Expansion v1.3 to the dataset's `maps` directory and install the nuScenes devkit in the project environment. Run the point lookup on the temporal trace:
+Extract the official nuScenes Map Expansion v1.3 to the dataset's `maps` directory and install Shapely 2.2.0 in the project environment. Run the point lookup on the temporal trace:
 
 ```powershell
 python map_context.py --metadata data\v1.0-trainval --dataroot data --pairs runs\distance-v2\pairs.csv --trace runs\distance-v2\case_trajectories.csv --out runs\distance-v2\case_map_context.csv
 ```
 
 The lookup reports walkway, crossing, drivable area, lane and lane-connector membership at each object center. Missing annotation and missing map are explicit outcomes. The two development scenes require `singapore-onenorth.json` and `singapore-queenstown.json` under `maps/expansion`. Map membership is evidence for reviewing travel space. A point on a crossing does not establish route conflict by itself.
+
+The v1.3 run checked 21 object positions and recorded one missing annotation. Both pedestrians stayed on the walkway at all checked keyframes and both cars were in the drivable area. At the anchor frame the pedestrian's shortest planar distance to a mapped crossing polygon was 189.49 m in R02 and 7.62 m in R04. Crossing proximity is a candidate review feature. It neither establishes route conflict nor provides evidence for selecting a threshold from these two development examples alone.
 
 [RefAV](https://github.com/CainanD/RefAV) inspired frame and object level evidence. [K-Risk](https://github.com/benmagnifico/K-Risk) inspired linking structured events to their verification records. [DriveBench](https://github.com/worldbench/DriveBench) inspired evaluating alternatives on the same inputs and reporting results by condition. This implementation uses nuScenes and independently written Python and SQL.
 

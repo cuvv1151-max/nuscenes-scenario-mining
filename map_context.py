@@ -13,6 +13,39 @@ def index(path):
     return {row["token"]: row for row in json.loads(path.read_text(encoding="utf-8"))}
 
 
+class SemanticMap:
+    def __init__(self, path):
+        from shapely import Polygon, STRtree
+
+        data = json.loads(path.read_text(encoding="utf-8"))
+        nodes = {n["token"]: (n["x"], n["y"]) for n in data["node"]}
+        polygons = {p["token"]: p for p in data["polygon"]}
+        self.layers = {}
+        for layer in LAYERS:
+            tokens, shapes = [], []
+            for row in data[layer]:
+                refs = row["polygon_tokens"] if layer == "drivable_area" else [row["polygon_token"]]
+                for token in refs:
+                    polygon = polygons[token]
+                    shell = [nodes[n] for n in polygon["exterior_node_tokens"]]
+                    holes = [[nodes[n] for n in hole["node_tokens"]] for hole in polygon["holes"]]
+                    shapes.append(Polygon(shell, holes))
+                    tokens.append(row["token"])
+            self.layers[layer] = tokens, STRtree(shapes)
+
+    def lookup(self, x, y):
+        from shapely import Point
+
+        point = Point(x, y)
+        matches = {layer: "|".join(sorted({tokens[i] for i in tree.query(
+            point, predicate="intersects")}))
+            for layer, (tokens, tree) in self.layers.items()}
+        _, crossings = self.layers["ped_crossing"]
+        if len(crossings.geometries):
+            matches["nearest_crossing_m"] = point.distance(crossings.geometries[crossings.nearest(point)])
+        return matches
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--metadata", type=Path, required=True)
@@ -34,18 +67,13 @@ def main():
     expansion = args.dataroot / "maps" / "expansion"
     available = {location for location in locations.values()
                  if (expansion / f"{location}.json").is_file()}
-    maps = {}
-    if available:
-        from nuscenes.map_expansion.map_api import NuScenesMap
-
-        maps = {name: NuScenesMap(dataroot=str(args.dataroot), map_name=name)
-                for name in sorted(available)}
+    maps = {name: SemanticMap(expansion / f"{name}.json") for name in sorted(available)}
     tokens = {row[f"{role}_token"] for row in pairs.values()
               for role in ("pedestrian", "car")}
     annotation = {r["token"]: r for r in records(
         args.metadata / "sample_annotation.json", "token", tokens)}
     fields = ["scene", "sample", "offset_s", "location", "role", "x", "y",
-              "lookup_status", *LAYERS]
+              "lookup_status", *LAYERS, "nearest_crossing_m"]
     with args.out.open("x", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, fieldnames=fields)
         writer.writeheader()
@@ -64,7 +92,7 @@ def main():
                     x, y = (origin[i] + float(delta[i]) for i in range(2))
                     result.update(x=x, y=y, lookup_status="missing_map")
                     if location in maps:
-                        result.update(maps[location].layers_on_point(x, y, LAYERS))
+                        result.update(maps[location].lookup(x, y))
                         result["lookup_status"] = "checked"
                 writer.writerow(result)
 
