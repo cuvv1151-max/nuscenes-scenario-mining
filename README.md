@@ -185,3 +185,5 @@ A reviewer assessed all 12 frames before the map strata were disclosed. Among si
 Pass `--corners` to `project_centers.py` to export the eight projected corners of each official 3D box in the selected views. Corners are indexed by the signs of the local length, width, and height axes. Two corners form an edge when their indices differ by one bit. The export covers boxes with all eight corners in front of the camera and at least one projected corner within the image.
 
 In M08 and M10, the pedestrian box overlaps the selected car box in the image. The pedestrian center is about 5.9 m farther in camera depth in both cases. This supplies a plausible occlusion explanation. The frames remain flagged for source-label review.
+
+Follow-up with nearby keyframes tracked the same annotated pedestrian instance. M08 shows a clearly visible person in the projected region before and after the anchor. The sign and car obscure the anchor region. M10 remains unresolved because the projected area contains distant detail and is intermittently occluded by vehicles. The original interaction review decisions are preserved.
