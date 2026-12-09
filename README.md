@@ -207,3 +207,13 @@ One blinded reviewer completed all 21 unique frames. The distance ranking return
 Pass `--disagreements 6` to sample six scenes where the distance and motion rankings choose different keyframes. Add the previous ranking key to the exclusion inputs so that its scenes stay out of this pilot. The reported run had 16,326 eligible keyframes and 175 scenes with differing winners. Compare the two frames from each sampled scene without disclosing their ranking source. Record A, B, both useful, neither useful, or uncertain along with a reason. This conditions on disagreements and measures reviewer preference within the selected scene pairs. It does not estimate a top-20 yield.
 
 The six-pair review produced four neither-useful outcomes and one both-useful outcome. The remaining pair, D05, favored the motion-selected frame only under a hypothetical reversing maneuver. The reviewer would keep neither frame if the vehicle were moving forward. Neither ranking had an unconditional win in this pilot. The review suggests recording maneuver assumptions separately from observed interactions.
+
+### Quality gate and cross-platform verification
+
+After generating the label catalog and recording the paired-review results, run:
+
+```text
+python audit_experiment.py --baseline runs/trainval/evidence.csv --pairs runs/distance-v2/pairs.csv --stats runs/distance-v2/stats.csv --catalog runs/distance-v2/label_catalog.sqlite --paired-review runs/ranking-disagreement-v1/completed_results.csv --out runs/experiment_quality.json
+```
+
+The paired-review input is the frozen ranking key joined to the recorded decisions and reasons, with the anonymous pair ID and side attached. The audit checks keyframe uniqueness, source-object references, strict distance thresholds, Spark/SQLite summary agreement, SQLite integrity, and review lineage. Windows and Ubuntu under WSL both reproduced the same report for 27,108 baseline keyframes, four rule summaries, and six paired reviews. This verifies the post-run audit on both platforms. Full Spark mining was run on Windows.
