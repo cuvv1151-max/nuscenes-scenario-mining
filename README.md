@@ -2,6 +2,21 @@
 
 This CPU-only portfolio project uses PySpark and Spark SQL to turn nuScenes metadata into traceable scenario candidates and a human review queue.
 
+## Results at a glance
+
+| Experiment | Observed result |
+| --- | --- |
+| Trainval input | 850 scenes, 34,149 keyframes, 1,166,187 source annotations |
+| Co-occurrence baseline | 777 scenes and 27,108 keyframes |
+| Nearest pedestrian–car pair below 10 m | 702 scenes and 18,099 keyframes |
+| Crossing proximity review | A strict 10 m crossing filter would remove two of the four worthwhile cases in the 12-frame pilot |
+| Ranking review at 20 frames per method | Distance yielded 10 worthwhile frames and short-term motion yielded 11. The lists shared 19 frames |
+| Six within-scene comparisons | Four pairs with neither frame useful, one with both useful, and one conditional preference |
+
+**How a review changes the experiment.** R02 passed the 10 m rule at 9.73 m. Camera projection located the pedestrian on a walkway and the car on the roadway. The reviewer judged the paths unrelated. The follow-up added map context and showed why crossing proximity should stay an evidence field in this workflow. In D05, the reviewer preferred the motion-selected frame only if the vehicle were to reverse. This distinction is retained in the review record.
+
+[Windows quick start](#reproduce-on-windows) · [Linux quick start](#reproduce-on-linux) · [Distance experiment](#pedestriancar-distance-experiment) · [Label lineage](#label-lineage-and-review) · [Quality checks](#quality-gate-and-cross-platform-verification)
+
 ## Data and rules
 
 Use the [nuScenes download portal](https://www.nuscenes.org/download) to register, sign in, review the dataset terms, and download the v1.0 mini archive. Keep the archive and extracted data local. See the [official schema](https://github.com/nutonomy/nuscenes-devkit/blob/master/docs/schema_nuscenes.md) and [mini tutorial](https://www.nuscenes.org/tutorials/nuscenes_tutorial.html).
@@ -42,6 +57,20 @@ $env:PYSPARK_SUBMIT_ARGS = '--driver-memory 4g pyspark-shell'
 The Windows CPU run on Trainval processed 850 scenes, 34,149 keyframes, and 1,166,187 source annotations. The co-occurrence rule matched 777 scenes and 27,108 keyframes. The low-visibility rule matched 712 scenes and 17,533 keyframes. These are rule hit counts. An initial camera spot-check covered 24 sampled keyframes, with six confirmed co-occurrences and 18 cases marked uncertain.
 
 ## Pedestrian–car distance experiment
+
+### Reproduce on Linux
+
+With Python 3 and Java 17 available, set `JAVA_HOME` to the JDK installation and run from the repository directory. The commands assume the official metadata has been extracted to `data/v1.0-trainval`.
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+export SPARK_LOCAL_IP=127.0.0.1
+export PYSPARK_SUBMIT_ARGS='--driver-memory 4g pyspark-shell'
+.venv/bin/python mine_distance.py --metadata data/v1.0-trainval --out runs/linux-distance-v2
+```
+
+The full Trainval distance experiment was reproduced on Ubuntu under WSL using Python 3.14.4, Java 17 and PySpark 4.0.3. Compared with Windows, all four summary rows, all 777 scene rows, and all 27,108 frame rows matched. Distances were compared with a tolerance of 1e-12 and identifiers and threshold flags matched exactly.
 
 Run this experiment on the same full Trainval split. Spark joins pedestrians and passenger cars within each keyframe, calculates the Euclidean distance between their official 3D box centers in the global XY plane, and keeps the nearest pair per keyframe. Equal distances are resolved by annotation token. The candidate thresholds are strictly below 5, 10, or 15 meters. A missing coordinate excludes a pair from the experiment. Distance measures proximity. Interaction and collision risk require additional evidence.
 
@@ -216,4 +245,4 @@ After generating the label catalog and recording the paired-review results, run:
 python audit_experiment.py --baseline runs/trainval/evidence.csv --pairs runs/distance-v2/pairs.csv --stats runs/distance-v2/stats.csv --catalog runs/distance-v2/label_catalog.sqlite --paired-review runs/ranking-disagreement-v1/completed_results.csv --out runs/experiment_quality.json
 ```
 
-The paired-review input is the frozen ranking key joined to the recorded decisions and reasons, with the anonymous pair ID and side attached. The audit checks keyframe uniqueness, source-object references, strict distance thresholds, Spark/SQLite summary agreement, SQLite integrity, and review lineage. Windows and Ubuntu under WSL both reproduced the same report for 27,108 baseline keyframes, four rule summaries, and six paired reviews. This verifies the post-run audit on both platforms. Full Spark mining was run on Windows.
+The paired-review input is the frozen ranking key joined to the recorded decisions and reasons, with the anonymous pair ID and side attached. The audit checks keyframe uniqueness, source-object references, strict distance thresholds, Spark/SQLite summary agreement, SQLite integrity, and review lineage. Windows and Ubuntu under WSL both reproduced the same report for 27,108 baseline keyframes, four rule summaries, and six paired reviews.
