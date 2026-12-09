@@ -175,3 +175,7 @@ Copy the review file before editing. Leave unreviewed rows as `pending`. Use `co
 ```
 
 Group rejected cases by reason before changing a rule and retain the original candidates for comparison. Document any revised threshold in a new rule version. Report source counts, candidate hit counts, review decisions, and evaluation metrics separately. Synthetic outputs exercise the pipeline.
+
+#### Blinded crossing-distance results
+
+A reviewer assessed all 12 frames before the map strata were disclosed. Among six frames within 10 m of a mapped crossing, the reviewer marked two worth retaining, three not needed, and one uncertain. Among six farther frames, two were worth retaining and four not needed. The strict crossing filter would remove M01 (35.42 m) and M06 (43.13 m), both marked worth retaining. M01 was outside the mapped drivable polygon and M06 was inside. The labels reflect relevance as judged from six camera views of one keyframe. This stratified review describes the selected cases. Keep crossing proximity as contextual evidence and retain far cases for review.
