@@ -246,3 +246,15 @@ python audit_experiment.py --baseline runs/trainval/evidence.csv --pairs runs/di
 ```
 
 The paired-review input is the frozen ranking key joined to the recorded decisions and reasons, with the anonymous pair ID and side attached. The audit checks keyframe uniqueness, source-object references, strict distance thresholds, Spark/SQLite summary agreement, SQLite integrity, and review lineage. Windows and Ubuntu under WSL both reproduced the same report for 27,108 baseline keyframes, four rule summaries, and six paired reviews.
+
+## CenterPoint evaluation preparation
+
+The evaluation manifest uses the official 150-scene nuScenes validation split. It contains 6,019 keyframes, including 2,932 frames with a low-visibility pedestrian and 2,869 frames with a pedestrian–car pair under 10 m. These overlapping flags describe frame-level slices. Report pedestrian detection results for each slice separately, and keep official full-validation metrics distinct.
+
+The OpenPCDet CenterPoint dataset configuration uses ten LiDAR frames per inference example, including the current keyframe and up to nine previous sweeps. The validation manifest requires 58,066 unique LiDAR files: 6,019 keyframes and 52,047 historical sweeps. Check the inventory before running GPU inference. Keyframe packs supply current scans; historical scans require the Trainval LiDAR archives.
+
+```bash
+python prepare_detection_eval.py --metadata data/v1.0-trainval --official-splits data/official_nuscenes_splits.py --pairs runs/distance-v2/pairs.csv --evidence runs/trainval/evidence.csv --dataroot data --out runs/centerpoint-design
+```
+
+Use the official nuScenes devkit splits.py as the split input. The script reads its validation list without executing the downloaded source. The training pilot selects the same 100 eligible training scenes for both arms, one frame per scene. The control uses a deterministic random-like frame selection; the targeted arm selects a frame showing a low-visibility pedestrian. The two arms share 61 frames, a fact to report when interpreting the pilot. Keep model initialization, training steps, augmentations, and the independent validation set fixed. No model training or accuracy measurement is included in this preparation run.
