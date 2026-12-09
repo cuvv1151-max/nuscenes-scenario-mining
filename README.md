@@ -189,3 +189,13 @@ In M08 and M10, the pedestrian box overlaps the selected car box in the image. T
 Follow-up with nearby keyframes tracked the same annotated pedestrian instance. M08 shows a clearly visible person in the projected region before and after the anchor. The sign and car obscure the anchor region. M10 remains unresolved because the projected area contains distant detail and is intermittently occluded by vehicles. The original interaction review decisions are preserved.
 
 After reviewing the nearby frames, the reviewer confirmed pedestrian presence in both cases and judged that the pedestrian paths did not overlap the vehicle paths. Both remain excluded from the interaction review set. The exact projected pedestrian identity in M10 remains unresolved.
+
+### Fixed-budget ranking experiment
+
+Rank the V2 population by anchor distance or by the minimum paired distance over the next observed keyframe interval using linear interpolation. The motion rank falls back to anchor distance when either track is absent at the next contiguous keyframe. This offline heuristic measures proximity over time. It does not use map membership as a hard filter.
+
+```powershell
+python rank_review.py --metadata data\v1.0-trainval --pairs runs\distance-v2\pairs.csv --exclude runs\trainval\review_trainval_all_parts.csv runs\distance-v2\review.csv runs\map-experiment\review_key.csv --out runs\ranking-v1
+```
+
+The run had 17,063 eligible keyframes after exclusions. Each rank selected 20 different scenes. The lists shared 19 exact keyframes, for 21 unique frames. A shared frame receives one blinded decision that is counted on both lists. Report worthwhile and uncertain cases at the fixed budget. With only one exclusive frame per list, this pilot can reveal a difference on those cases, but it has limited ability to distinguish the ranking methods.
