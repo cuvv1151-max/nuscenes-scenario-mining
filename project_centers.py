@@ -40,12 +40,24 @@ def inverse_pose(point, pose):
     return tuple(a + w * b + c for a, b, c in zip(offset, t, cross(axis, t)))
 
 
+def box_corners(annotation):
+    from itertools import product
+
+    width, length, height = annotation["size"]
+    w, x, y, z = annotation["rotation"]
+    rotation = {"translation": (0, 0, 0), "rotation": (w, -x, -y, -z)}
+    for signs in product((-1, 1), repeat=3):
+        local = tuple(sign * size / 2 for sign, size in zip(signs, (length, width, height)))
+        yield tuple(a + b for a, b in zip(inverse_pose(local, rotation), annotation["translation"]))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--metadata", type=Path, required=True)
     parser.add_argument("--review", type=Path, required=True)
     parser.add_argument("--scene", nargs="+", required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--corners", action="store_true", help="Export projected box corners")
     args = parser.parse_args()
     with args.review.open(newline="", encoding="utf-8") as file:
         cases = [row for row in csv.DictReader(file) if row["scene_name"] in args.scene]
@@ -64,6 +76,8 @@ def main():
         (meta / "calibrated_sensor.json").read_text(encoding="utf-8"))}
     fields = ["scene_name", "sample_token", "role", "annotation_token", "filename",
               "pixel_x", "pixel_y", "depth_m", "width", "height"]
+    if args.corners:
+        fields.append("corner")
     with args.out.open("x", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, fieldnames=fields)
         writer.writeheader()
@@ -77,19 +91,30 @@ def main():
                     raise ValueError("Annotation and camera keyframe differ")
                 for cam in views:
                     sensor = calibration[cam["calibrated_sensor_token"]]
-                    ego_point = inverse_pose(ann["translation"], poses[cam["ego_pose_token"]])
-                    point = inverse_pose(ego_point, sensor)
-                    if point[2] <= 0:
-                        continue
-                    u, v, w = (sum(a * b for a, b in zip(line, point))
-                               for line in sensor["camera_intrinsic"])
-                    x, y = u / w, v / w
-                    if 0 <= x < cam["width"] and 0 <= y < cam["height"]:
-                        writer.writerow(dict(scene_name=row["scene_name"],
+                    world = box_corners(ann) if args.corners else [ann["translation"]]
+                    projected = []
+                    for corner, location in enumerate(world):
+                        ego_point = inverse_pose(location, poses[cam["ego_pose_token"]])
+                        point = inverse_pose(ego_point, sensor)
+                        if point[2] <= 0:
+                            continue
+                        u, v, w = (sum(a * b for a, b in zip(line, point))
+                                   for line in sensor["camera_intrinsic"])
+                        x, y = u / w, v / w
+                        result = dict(scene_name=row["scene_name"],
                             sample_token=row["sample_token"], role=role,
                             annotation_token=ann["token"], filename=cam["filename"],
                             pixel_x=x, pixel_y=y, depth_m=point[2],
-                            width=cam["width"], height=cam["height"]))
+                            width=cam["width"], height=cam["height"])
+                        if args.corners:
+                            result["corner"] = corner
+                        projected.append(result)
+                    if (args.corners and len(projected) != 8) or not any(
+                        0 <= p["pixel_x"] < cam["width"] and 0 <= p["pixel_y"] < cam["height"]
+                        for p in projected
+                    ):
+                        continue
+                    writer.writerows(projected)
 
 
 if __name__ == "__main__":

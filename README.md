@@ -179,3 +179,9 @@ Group rejected cases by reason before changing a rule and retain the original ca
 #### Blinded crossing-distance results
 
 A reviewer assessed all 12 frames before the map strata were disclosed. Among six frames within 10 m of a mapped crossing, the reviewer marked two worth retaining, three not needed, and one uncertain. Among six farther frames, two were worth retaining and four not needed. The strict crossing filter would remove M01 (35.42 m) and M06 (43.13 m), both marked worth retaining. M01 was outside the mapped drivable polygon and M06 was inside. The labels reflect relevance as judged from six camera views of one keyframe. This stratified review describes the selected cases. Keep crossing proximity as contextual evidence and retain far cases for review.
+
+#### Box projection for annotation quality review
+
+Pass `--corners` to `project_centers.py` to export the eight projected corners of each official 3D box in the selected views. Corners are indexed by the signs of the local length, width, and height axes. Two corners form an edge when their indices differ by one bit. The export covers boxes with all eight corners in front of the camera and at least one projected corner within the image.
+
+In M08 and M10, the pedestrian box overlaps the selected car box in the image. The pedestrian center is about 5.9 m farther in camera depth in both cases. This supplies a plausible occlusion explanation. The frames remain flagged for source-label review.
