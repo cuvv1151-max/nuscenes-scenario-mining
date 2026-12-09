@@ -25,7 +25,11 @@ def main():
     for name in ("metadata", "pairs", "out"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--exclude", nargs="*", type=Path, default=[])
+    parser.add_argument("--disagreements", type=int, default=0,
+                        help="Select this many paired scenes with different winning frames")
     args = parser.parse_args()
+    if args.disagreements < 0:
+        parser.error("--disagreements must be nonnegative")
     excluded = {row["scene_name"] for path in args.exclude for row in read(path)}
     pairs = [r for r in read(args.pairs) if r["within_10m"] == "True" and r["scene_name"] not in excluded]
     samples = {r["token"]: r for r in json.loads((args.metadata / "sample.json").read_text(encoding="utf-8"))}
@@ -60,11 +64,25 @@ def main():
             distinct.setdefault(r["scene_token"], r)
         if len(distinct) < 20:
             raise ValueError("Need at least 20 eligible scenes")
-        return list(distinct.values())[:20]
+        return list(distinct.values())
 
     import hashlib
 
     boards = {method: rank(method) for method in ("distance", "motion")}
+    if args.disagreements:
+        other = {row["scene_token"]: row for row in boards["motion"]}
+        different = [(r, other[r["scene_token"]]) for r in boards["distance"]
+                     if r["sample_token"] != other[r["scene_token"]]["sample_token"]]
+        different.sort(key=lambda pair: hashlib.sha256(
+            ("rank-disagree-v1:" + pair[0]["scene_token"]).encode()).hexdigest())
+        if len(different) < args.disagreements:
+            raise ValueError(f"Only {len(different)} eligible disagreeing scenes")
+        print(f"{len(different)} disagreeing scenes")
+        selected = different[:args.disagreements]
+        boards = {method: [pair[i] for pair in selected]
+                  for i, method in enumerate(("distance", "motion"))}
+    else:
+        boards = {method: board[:20] for method, board in boards.items()}
     unique = {r["sample_token"]: r for board in boards.values() for r in board}
     order = sorted(unique, key=lambda token: hashlib.sha256(("rank-v1:" + token).encode()).hexdigest())
     ids = {token: f"B{i:02d}" for i, token in enumerate(order, 1)}
