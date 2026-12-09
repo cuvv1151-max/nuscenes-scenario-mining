@@ -187,3 +187,5 @@ Pass `--corners` to `project_centers.py` to export the eight projected corners o
 In M08 and M10, the pedestrian box overlaps the selected car box in the image. The pedestrian center is about 5.9 m farther in camera depth in both cases. This supplies a plausible occlusion explanation. The frames remain flagged for source-label review.
 
 Follow-up with nearby keyframes tracked the same annotated pedestrian instance. M08 shows a clearly visible person in the projected region before and after the anchor. The sign and car obscure the anchor region. M10 remains unresolved because the projected area contains distant detail and is intermittently occluded by vehicles. The original interaction review decisions are preserved.
+
+After reviewing the nearby frames, the reviewer confirmed pedestrian presence in both cases and judged that the pedestrian paths did not overlap the vehicle paths. Both remain excluded from the interaction review set. The exact projected pedestrian identity in M10 remains unresolved.
