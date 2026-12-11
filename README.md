@@ -247,7 +247,7 @@ python audit_experiment.py --baseline runs/trainval/evidence.csv --pairs runs/di
 
 The paired-review input is the frozen ranking key joined to the recorded decisions and reasons, with the anonymous pair ID and side attached. The audit checks keyframe uniqueness, source-object references, strict distance thresholds, Spark/SQLite summary agreement, SQLite integrity, and review lineage. Windows and Ubuntu under WSL both reproduced the same report for 27,108 baseline keyframes, four rule summaries, and six paired reviews.
 
-## CenterPoint evaluation preparation
+## CenterPoint detection feedback experiment
 
 The evaluation manifest uses the official 150-scene nuScenes validation split. It contains 6,019 keyframes, including 2,932 frames with a low-visibility pedestrian and 2,869 frames with a pedestrian–car pair under 10 m. These overlapping flags describe frame-level slices. Report pedestrian detection results for each slice separately, and keep official full-validation metrics distinct.
 
@@ -258,3 +258,64 @@ python prepare_detection_eval.py --metadata data/v1.0-trainval --official-splits
 ```
 
 Use the official nuScenes devkit splits.py as the split input. The script reads its validation list without executing the downloaded source. The training pilot selects the same 100 eligible training scenes for both arms, one frame per scene. The control uses a deterministic random-like frame selection; the targeted arm selects a frame showing a low-visibility pedestrian. The two arms share 61 frames, a fact to report when interpreting the pilot. Keep model initialization, training steps, augmentations, and the independent validation set fixed. No model training or accuracy measurement is included in this preparation run.
+
+### Measured results on the 132-frame slice
+
+The GPU runs used the [MMDetection3D CenterPoint 0.075 m checkpoint and matching circular NMS configuration](https://github.com/open-mmlab/mmdetection3d/tree/v1.4.0/configs/centerpoint). The fixed validation slice has one frame from each of 132 official validation scenes, excluding scenes used in two earlier smoke tests. It contains 581 eligible pedestrian boxes, including 120 in official visibility level 1 (0–40%) and 75 in that level with 1–4 LiDAR points in the annotated keyframe box.
+
+Each training arm used 100 frames from the same 100 official training scenes, one frame per scene, and 100 AdamW updates from the same checkpoint. The run used batch size 1, learning rate 0.00001, weight decay 0.01 and gradient clipping at 10. The portable training subset omits adjacent annotations for velocity targets, so velocity regression was disabled. Each seed changes the order of training scenes for both arms. The distance-and-point-count arm selected low-visibility targets across the 20 m distance and 4-point boundaries. Its final allocation was 22 near sparse, 23 near denser, 28 far sparse, 17 far denser and 10 same-scene fallback frames. It shared 14 frames with the random arm.
+
+The evaluator filters both predictions and annotations to an ego range under 40 m and excludes annotations with zero LiDAR and radar points. It matches predictions in descending score order to the closest eligible unmatched annotation in the same frame, using a ground-plane center distance under 2 m. The table uses a fixed score threshold of 0.30 and reports slice-level pedestrian metrics.
+
+| Training order | Arm | Lowest visibility | Lowest visibility, 1–4 points | Overall recall | Precision | False positives |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| — | Pretrained | 99/120 | — | 91.6% | 69.5% | 233 |
+| Scene-token order | Random | 99/120 | — | 91.7% | 73.9% | 188 |
+| Scene-token order | Visibility rule | 99/120 | — | 92.1% | 73.6% | 192 |
+| 17 | Random | 100/120 | 57/75 | 92.3% | 73.2% | 196 |
+| 17 | Visibility rule | 99/120 | 56/75 | 92.1% | 73.1% | 197 |
+| 17 | Distance and point count | 100/120 | 57/75 | 92.4% | 71.8% | 211 |
+| 73 | Random | 99/120 | 56/75 | 91.7% | 74.2% | 185 |
+| 73 | Visibility rule | 98/120 | 55/75 | 91.4% | 74.1% | 186 |
+| 73 | Distance and point count | 100/120 | 57/75 | 92.1% | 73.2% | 196 |
+
+| Training order | Matched false positives | Random, sparse low visibility | Distance and point count, sparse low visibility |
+| --- | ---: | ---: | ---: |
+| 17 | 196 | 57/75 | 56/75 |
+| 73 | 185 | 56/75 | 55/75 |
+
+The matched-false-positive analysis sweeps score thresholds on the same validation slice and uses the random arm's false-positive count at 0.30 as the budget. It is a post-hoc comparison. The distance-and-point-count arm showed no recall gain at matched false-positive counts in these two runs.
+
+### Error review and feedback
+
+Align detections by sample and annotation token. Of the 20 lowest-visibility annotations missed across the original checkpoint and six random or visibility-rule runs, 19 had 0–4 LiDAR points in the keyframe annotation box. Two cases that differed between arms had boxes within 0.30 m of the annotation in both runs, with confidence scores just above or below 0.30. Image confirmation remains pending for those two cases. The earlier smoke-test review recorded two occluded pedestrians, two seated pedestrians, and one annotation pending cross-frame visual confirmation. Review observations are stored separately from the official annotations used for scoring.
+
+### Reproduce training and evaluation
+
+The tested environment used Linux, Python 3.8, PyTorch 2.0.0 with CUDA 11.8, MMDetection3D 1.4.0, MMCV 2.1.0, MMDetection 3.3.0, MMEngine 0.10.7 and spconv-cu118 2.3.6. Obtain nuScenes through its official distribution. The commands below take locally prepared bundles as inputs. The preparation command above creates the official validation population and original training-arm manifests. The exact 132-frame subset, part membership inventory and final stratified manifest were generated separately for the measured runs.
+
+- Each bundle contains the selected files under `samples/LIDAR_TOP` and `sweeps/LIDAR_TOP` along with `metadata_subset/{sample_data,ego_pose,calibrated_sensor,sample_annotation,instance,category}.json`.
+- The validation bundle contains `manifest.csv` with `scene_name,sample_token,scan_offset,filename`. Offset 0 identifies the keyframe. Each selected validation keyframe has nine linked historical scans.
+- Each training bundle contains `training_arms.csv` with `arm,scene_token,sample_token` and `lidar_manifest.csv` with `sample_token,scan_offset,filename`. Follow the official `sample_data.prev` chain for up to nine sweeps. Include the available scans when the chain ends early.
+- The evaluation ZIP contains the validation manifest and metadata tables at its root. The evaluator reads these tables and the prediction JSONL.
+
+```bash
+CFG=/path/to/mmdetection3d/configs/centerpoint/centerpoint_voxel0075_second_secfpn_head-circlenms_8xb4-cyclic-20e_nus-3d.py
+CKPT=/path/to/centerpoint_mmdet3d_04cb3a3b.pth
+mkdir -p runs/centerpoint
+python centerpoint_mmdet3d_smoke.py --data data/validation132 --config "$CFG" --checkpoint "$CKPT" --out runs/centerpoint/baseline.jsonl
+for seed in 17 73; do
+  for arm in random_frame low_visibility_frame stratified_frame; do
+    TRAIN=data/original_arms
+    if [ "$arm" = stratified_frame ]; then TRAIN=data/stratified_arm; fi
+    OUT="runs/centerpoint/${arm}_${seed}"
+    python finetune_centerpoint_pilot.py --data "$TRAIN" --config "$CFG" --checkpoint "$CKPT" --arm "$arm" --frames-per-arm 100 --shuffle-seed "$seed" --out "$OUT.pth"
+    python centerpoint_mmdet3d_smoke.py --data data/validation132 --config "$CFG" --checkpoint "$OUT.pth" --out "$OUT.jsonl"
+  done
+done
+for predictions in runs/centerpoint/*.jsonl; do
+  python evaluate_pedestrian_smoke.py --bundle data/evaluation_metadata.zip --predictions "$predictions" --out "${predictions%.jsonl}"
+done
+```
+
+Omit `--shuffle-seed` to reproduce the original scene-token training order. For a matched-false-positive comparison, score ordered predictions incrementally with the same one-to-one matching policy and use the lowest threshold whose false-positive count stays within the paired random-arm budget.
